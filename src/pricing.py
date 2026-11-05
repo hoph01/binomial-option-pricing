@@ -1,0 +1,27 @@
+"""Cox–Ross–Rubinstein binomial pricing under the no-dividend assumption."""
+
+from math import exp, sqrt
+import numpy as np
+
+
+def european_call_crr(S0: float, K: float, r: float, sigma: float, T: float, n: int = 100) -> float:
+    """Price a European call with the CRR tree and no dividend before expiry.
+
+    S0: current stock price; K: strike; r: continuous risk-free rate;
+    sigma: annual volatility; T: time-to-expiry in years; n: tree steps.
+    """
+    if S0 <= 0 or K <= 0 or T <= 0 or sigma <= 0 or n < 1:
+        raise ValueError("Require S0,K,T,sigma > 0 and n >= 1")
+    dt = T / n
+    u = exp(sigma * sqrt(dt))
+    d = 1 / u
+    p_up = (exp(r * dt) - d) / (u - d)
+    if not (0 <= p_up <= 1):
+        raise ValueError("No-arbitrage risk-neutral probability outside [0,1]; adjust n or parameters")
+    k = np.arange(n + 1)
+    terminal_stock = S0 * np.power(u, k) * np.power(d, n-k)
+    values = np.maximum(terminal_stock - K, 0)
+    discount = exp(-r * dt)
+    for _ in range(n):
+        values = discount * (p_up * values[1:] + (1 - p_up) * values[:-1])
+    return float(values[0])
