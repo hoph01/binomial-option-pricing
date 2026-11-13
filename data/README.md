@@ -21,3 +21,19 @@ Save the original Cboe export as `raw/spy_quotedata.csv`, then run
 The page timestamp is not an individual contract quote timestamp. The pricing
 underlying is the export's bid–ask midpoint. The interest rate, expiration-time
 convention, and dividend check must be supplied separately before pricing.
+
+## Risk-free interest-rate snapshot
+
+The public FRED rate files are explicitly tracked as exceptions to the market-data
+ignore rules:
+
+- `raw/fred_DGS1MO.csv`: one-month Treasury constant maturity yields downloaded from FRED.
+- `processed/spy_risk_free_rate.csv`: the selected pricing-rate input.
+- `processed/spy_risk_free_rate.json`: source, publication timing, and modeling assumptions.
+
+For the November 13, 2026, 2:45 PM EST option snapshot, the downloaded series'
+latest observation is November 10 at 4.05%, with FRED showing an update on
+November 12. Use `r = 0.0405` as an approximate continuously compounded annual
+rate, rather than an exact conversion to a maturity-matched zero rate. The
+one-month maturity is a proxy for the approximately 17-day option horizon.
+Source: https://fred.stlouisfed.org/series/DGS1MO.

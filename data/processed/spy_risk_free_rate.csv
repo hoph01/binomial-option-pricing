@@ -1,0 +1,2 @@
+series_id,observation_date,quoted_yield_percent,rate_decimal,model_r_approximation,option_snapshot_timestamp,source
+DGS1MO,2026-11-10,4.05,0.0405,0.0405,2026-11-13T14:45:00-05:00,https://fred.stlouisfed.org/series/DGS1MO

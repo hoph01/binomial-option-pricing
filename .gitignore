@@ -14,3 +14,8 @@ venv/
 /data/processed/*
 !/data/processed/.gitkeep
 # Generated charts may be committed selectively
+
+# Public FRED rate snapshot explicitly retained for this analysis
+!/data/raw/fred_DGS1MO.csv
+!/data/processed/spy_risk_free_rate.csv
+!/data/processed/spy_risk_free_rate.json
