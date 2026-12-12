@@ -1,0 +1,148 @@
+{
+  "package_versions": {
+    "numpy": "2.1.3",
+    "pandas": "2.2.3",
+    "scipy": "1.15.3"
+  },
+  "input_sha256": {
+    "spy_daily_returns.csv": "165b21279ea626fb45a191fa44b538ec2076da507fa66596d0d1f2fdf7d0778c",
+    "spy_option_pricing_comparison.csv": "78679e2410f0145df05ee9d350a3da7c4615248ae7596aa7669ed6d39f59a715",
+    "spy_option_pricing_summary.csv": "29cd4440aa506b2f01d840f4dbfc52526e3068afe3d935d732c3ec16fc38ecca"
+  },
+  "recent_within_share_percent": 20.55677788620272,
+  "earlier_within_share_percent": 79.25867529334737,
+  "between_means_share_percent": 0.18454682044993923,
+  "largest_recent_ss_date": "2026-11-05",
+  "largest_recent_return": -0.0450933472261787,
+  "largest_recent_ss_share_percent": 50.87068405687462,
+  "volatility_ratio_21_to_252": 1.6061991236202444,
+  "mae_reduction_21_to_252_percent": 96.90102535092797,
+  "window_sensitivity": [
+    {
+      "short": 21,
+      "long": 63,
+      "volatility_change_pp": 7.329593541897769,
+      "average_price_change": 4.73462756662274,
+      "price_change_per_volatility_pp": 0.6459604532718545,
+      "mae_reduction_percent": 87.42764130949351
+    },
+    {
+      "short": 63,
+      "long": 126,
+      "volatility_change_pp": 0.4308022700837105,
+      "average_price_change": 0.27755780327030927,
+      "price_change_per_volatility_pp": 0.6442811993919534,
+      "mae_reduction_percent": 40.7661424828441
+    },
+    {
+      "short": 126,
+      "long": 252,
+      "volatility_change_pp": 0.56330331925325,
+      "average_price_change": 0.36284331414630977,
+      "price_change_per_volatility_pp": 0.6441348767966032,
+      "mae_reduction_percent": 58.38678749918936
+    }
+  ],
+  "error_decomposition": [
+    {
+      "window": 21,
+      "mean_error_squared": 29.32743771654716,
+      "centered_error_variance": 0.049488902608249556,
+      "mse": 29.376926619155405,
+      "level_share_percent": 99.83153818896774
+    },
+    {
+      "window": 63,
+      "mean_error_squared": 0.4635618069952038,
+      "centered_error_variance": 0.037625696714772325,
+      "mse": 0.5011875037099761,
+      "level_share_percent": 92.49269057263939
+    },
+    {
+      "window": 126,
+      "mean_error_squared": 0.16264760768002035,
+      "centered_error_variance": 0.03673549605222616,
+      "mse": 0.1993831037322465,
+      "level_share_percent": 81.57542170596432
+    },
+    {
+      "window": 252,
+      "mean_error_squared": 0.0016364141821120623,
+      "centered_error_variance": 0.03554051324647828,
+      "mse": 0.03717692742859034,
+      "level_share_percent": 4.401692918962429
+    }
+  ],
+  "leave_one_strike_out": [
+    {
+      "omitted_strike": 750.0,
+      "best_window": 252,
+      "mae_252": 0.15831567599639482
+    },
+    {
+      "omitted_strike": 751.0,
+      "best_window": 252,
+      "mae_252": 0.16949438327662433
+    },
+    {
+      "omitted_strike": 752.0,
+      "best_window": 252,
+      "mae_252": 0.18527511218988568
+    },
+    {
+      "omitted_strike": 753.0,
+      "best_window": 252,
+      "mae_252": 0.19008425913408925
+    },
+    {
+      "omitted_strike": 754.0,
+      "best_window": 252,
+      "mae_252": 0.17339432827392007
+    },
+    {
+      "omitted_strike": 755.0,
+      "best_window": 252,
+      "mae_252": 0.15707569556684958
+    },
+    {
+      "omitted_strike": 756.0,
+      "best_window": 252,
+      "mae_252": 0.1411312939660094
+    }
+  ],
+  "per_strike_winners": [
+    {
+      "strike": 750.0,
+      "window": 126
+    },
+    {
+      "strike": 751.0,
+      "window": 252
+    },
+    {
+      "strike": 752.0,
+      "window": 252
+    },
+    {
+      "strike": 753.0,
+      "window": 252
+    },
+    {
+      "strike": 754.0,
+      "window": 252
+    },
+    {
+      "strike": 755.0,
+      "window": 252
+    },
+    {
+      "strike": 756.0,
+      "window": 252
+    }
+  ],
+  "average_strike_decline_market": 0.6208333333333332,
+  "average_strike_decline_model_252": 0.5286900538278131,
+  "minimum_spread_gap": 0.01926519359923695,
+  "maximum_spread_gap": 0.3129829846077161,
+  "interpretation": "Descriptive analysis of one fixed snapshot; omission checks are not out-of-sample validation."
+}

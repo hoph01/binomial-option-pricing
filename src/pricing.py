@@ -1,6 +1,7 @@
 """Cox–Ross–Rubinstein binomial pricing under the no-dividend assumption."""
 
-from math import exp, sqrt
+from math import exp, isfinite, sqrt
+from numbers import Integral
 import numpy as np
 
 
@@ -10,7 +11,11 @@ def european_call_crr(S0: float, K: float, r: float, sigma: float, T: float, n: 
     S0: current stock price; K: strike; r: continuous risk-free rate;
     sigma: annual volatility; T: time-to-expiry in years; n: tree steps.
     """
-    if S0 <= 0 or K <= 0 or T <= 0 or sigma <= 0 or n < 1:
+    if not all(isfinite(x) for x in (S0, K, r, sigma, T)):
+        raise ValueError("Pricing inputs must be finite.")
+    if isinstance(n, bool) or not isinstance(n, Integral) or n < 1:
+        raise ValueError("Tree steps n must be a positive integer.")
+    if S0 <= 0 or K <= 0 or T <= 0 or sigma <= 0:
         raise ValueError("Require S0,K,T,sigma > 0 and n >= 1")
     dt = T / n
     u = exp(sigma * sqrt(dt))

@@ -1,9 +1,11 @@
-# Report outline
-1. Research question and motivation
-2. Probability foundation: binomial PMF, terminal payoff, conditional risk-neutral expected values
-3. Data description and sources
-4. Volatility estimation over 21 / 63 / 126 / 252 returns
-5. Model implementation and tests
-6. Option quote comparison (per-strike errors, MAE, bid–ask comparison)
-7. Sensitivity analysis and limitations
-8. Conclusions and future work
+# Write-up structure
+
+[LaTeX write-up](final_report.tex) · [Shorter text version](final_report.md)
+
+1. Introduction and background
+2. Data and fixed inputs
+3. Estimating volatility, with the sample variance and annualization explained where used
+4. Pricing calls, with binomial probabilities and conditional expectation explained in the calculation
+5. Detailed analysis of volatility, prices, errors, spread discrepancies, and strike omissions
+6. What the results mean
+7. Reproducing the results and checking the code

@@ -37,3 +37,30 @@ November 12. Use `r = 0.0405` as an approximate continuously compounded annual
 rate, rather than an exact conversion to a maturity-matched zero rate. The
 one-month maturity is a proxy for the approximately 17-day option horizon.
 Source: https://fred.stlouisfed.org/series/DGS1MO.
+
+## Snapshot-aligned pricing workflow
+
+The November 13, 2026, 14:45 EST comparison uses completed daily prices only
+through November 12. The Yahoo response is cached as
+`raw/spy_history_2026-11-12.json`; the earlier local CSV is preserved as
+`raw/spy_prices_before_refresh.csv`. Notebook 00 reuses the response unless
+`refresh_history` is enabled. Vendor-adjusted history is a current download,
+not an independently audited point-in-time vintage.
+
+Notebook 01 exports `processed/spy_historical_volatility.csv`. Notebook 02
+exports `processed/spy_option_pricing_comparison.csv`,
+`processed/spy_option_pricing_summary.csv`, and
+`processed/spy_pricing_assumptions.json`, plus
+`figures/spy_option_market_comparison.png`.
+
+The next scheduled SPY ex-dividend date is December 18, after the November 30
+expiration. Source: https://www.ssga.com/au/en_gb/institutional/resources/global-holiday-schedule.
+The pricing model uses 16:15 US Eastern on November 30 as its explicit horizon
+convention, ACT/365 fixed, and checks sensitivity to a 15-minute earlier endpoint.
+This convention is not a verified legal exercise cutoff.
+
+To execute the full workflow with the saved inputs, run
+`python scripts/run_analysis.py` from the project root. Executed notebook copies
+are saved under `build/notebooks/`; source notebooks are preserved. Processed
+tables and figures are regenerated. The completed interpretation is in
+[`report/final_report.md`](../report/final_report.md).

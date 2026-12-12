@@ -1,0 +1,432 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{iftex}
+\ifPDFTeX\usepackage[utf8]{inputenc}\fi
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx,float,microtype}
+\usepackage{xcolor,xurl}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.12}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Q}{\mathbb{Q}}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\MAE}{MAE}
+\DeclareMathOperator{\RMSE}{RMSE}
+\makeatletter
+\let\tableinput\@@input
+\makeatother
+\input{generated/values.tex}
+\input{generated/analysis_values.tex}
+
+\title{\bfseries How Volatility Estimates Shape Option Prices:\\
+A Binomial Study of SPY Calls\\[0.5em]
+\large MATH 353 and ECON 267 Integrative Project}
+\author{Sunny Ho}
+\date{December 6, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction and background}
+The question is simple: \textbf{how much does the historical volatility window change an option's calculated price, and which window comes closest to the same market quotes?} We compare estimates from 21, 63, 126, and 252 daily returns using seven SPY calls from one November 13, 2026 snapshot.
+
+SPY is an exchange-traded fund that tracks the S\&P 500 before expenses \cite{spyfund}. A call gives its holder the right to buy a share at strike $K$. At expiration its payoff is $(S_T-K)^+=\max(S_T-K,0)$, where $S_T$ is the underlying share price. The payoff is not profit: the premium paid and trading costs must also be considered. For example, the selected \$753 call has a \$9.915 midpoint premium. If SPY were \$760 at expiration, the payoff would be \$7, a loss of \$2.915 per share before costs for a hypothetical purchase at that midpoint.
+
+An option can have value even when exercising it today would pay nothing: the underlying can rise before expiration, while the holder can let the option expire if buying at the strike would be unfavorable. A European-style option can be exercised only at expiration; an American-style option can also be exercised earlier. SPY calls are American-style \cite{cboecomparison}.
+
+Historical volatility measures past return variability; implied volatility is the input that makes a chosen pricing model reproduce a market quote. We use historical estimates as inputs and quotes as benchmarks. Short windows emphasize recent movements; longer windows average more observations but can include older conditions. The Cox--Ross--Rubinstein (CRR) model turns each estimate into a call value using an up/down price tree. Its role is pricing, while the historical estimator supplies the volatility input.
+
+\section{Data and fixed inputs}
+\label{sec:data}
+Yahoo adjusted closes supply 509 prices from November 1, 2024, through November 12, 2026, and 508 daily log returns \cite{yahoo}. The cutoff excludes the November 13 close, which was unavailable at the intraday option snapshot. Adjusted prices are used for returns; the actual underlying quote is used for pricing.
+
+The Cboe export supplies seven standard calls with positive bids, unique symbols, and noncrossed spreads \cite{cboequotes}. Market prices are bid--ask midpoints, $M_i=(b_i+a_i)/2$, where $b_i$ and $a_i$ are contract $i$'s displayed bid and ask. Midpoints are comparison values, not guaranteed trade prices. All dollar values below are per share.
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Input & Value \\
+\midrule
+Snapshot & November 13, 2026, 14:45 EST; page-level delayed quotes \\
+Underlying $S_0$ & \$753.575, midpoint of the displayed \$753.57 bid and \$753.58 ask \\
+Contracts & Strikes \$750--\$756; all expire November 30, 2026 \\
+Rate $r$ & 0.0405; the saved one-month Treasury yield used as an approximate annual borrowing/lending rate \\
+Remaining time $T$ & 17.0625 calendar days, or 0.04674657534 years, ACT/365 fixed \\
+Endpoint & November 30 at 16:15 US Eastern; a modeling convention \\
+Tree steps $n$ & 2,000 after comparison with 1,000 steps \\
+\bottomrule
+\end{tabularx}
+\caption{Inputs held fixed across the four volatility choices.}
+\end{table}
+The saved FRED observation is November 10 at 4.05\%, published before the snapshot. We use this one-month Treasury yield to approximate the rate over the roughly 17-day option life; we do not construct a rate matched exactly to that period or perform an exact yield-convention conversion \cite{fred}. SPY's next scheduled ex-dividend date, after which a new share buyer is not entitled to the upcoming cash distribution, is December 18 \cite{ssga}. It falls after these calls expire. In the model, with no dividend during the remaining life and nonnegative rates, early exercise is not beneficial: it pays the strike sooner and gives up the remaining protection against a price decline. The European-call calculation therefore supplies the same value as the American call under these assumptions. Individual quote times and audited historical data vintages are unavailable, and the 16:15 endpoint is not a verified legal exercise cutoff.
+
+\section{Estimating volatility}
+\label{sec:estimation}
+For adjusted closing prices $P_t$, daily log returns are $R_t=\log(P_t/P_{t-1})$. Returns are decimals: $0.01$ is approximately 1\%. Their useful feature is additivity: summing consecutive log returns gives the log price ratio over the whole period.
+
+For the latest $w$ returns, calculate the sample mean, sample variance, and annualized standard deviation:
+\begin{align}
+\overline R_w&=\frac1w\sum_{j=0}^{w-1}R_{t-j},\qquad
+s_w^2=\frac1{w-1}\sum_{j=0}^{w-1}(R_{t-j}-\overline R_w)^2,\\
+\widehat\sigma_w&=s_w\sqrt{252},\qquad w\in\{21,63,126,252\}.
+\label{eq:volatility}
+\end{align}
+Variance measures squared deviations from the mean; its square root measures variability in return units. The denominator $w-1$ accounts for estimating the mean from the same sample and makes sample variance unbiased under independent observations with a common mean and variance. Its square root is not generally unbiased \cite{pcsample}. The code uses \texttt{std(ddof=1)}. A 252-return estimate needs 253 prices because each return compares two consecutive prices.
+
+The annualization rule comes from the variance of a sum:
+\[
+\Var\!\left(\sum_{i=1}^{m}R_i\right)
+=\sum_{i=1}^{m}\Var(R_i)+2\sum_{i<j}\Cov(R_i,R_j).
+\]
+Here $m$ counts days and covariance describes how pairs of returns move together. With a common daily variance and zero serial covariances, variance grows in proportion to $m$ and standard deviation grows as $\sqrt m$. We use 252 trading days per year \cite{pcsums}. Changing variance or serial dependence weakens that approximation. The four windows overlap, so they are not independent estimates. Annualized volatility and calendar time to expiration are separate inputs.
+
+\section{Pricing the calls}
+\label{sec:model}
+CRR starts at the observed underlying price $S_0$ and divides the remaining life $T$ into $n$ steps. Its inputs are the strike $K$, annual risk-free rate $r$, and annual volatility $\sigma$, replaced in each run by $\widehat\sigma_w$. It assumes a constant rate and volatility, no interim dividends, and frictionless trading, meaning that costs and trading restrictions are omitted \cite{trees}.
+
+With continuous compounding, one dollar invested at rate $r$ grows to $e^{rT}$ dollars after $T$ years. Reversing that calculation, one dollar received at expiration is worth $e^{-rT}$ dollars today. This conversion is discounting: when rates are positive, a future dollar is worth less than a dollar available now.
+\[
+\Delta t=T/n,\qquad u=e^{\sigma\sqrt{\Delta t}},\qquad d=1/u,
+\qquad q=\frac{e^{r\Delta t}-d}{u-d}.
+\]
+The factors $u$ and $d$ multiply the current share price after an up or down move. The pricing probability $q$ gives expected gross growth $qu+(1-q)d=e^{r\Delta t}$. It follows from no-arbitrage, which rules out a riskless positive trading payoff at zero initial cost. It is not the observed fraction of positive historical returns. Valid inputs require $0\leq q\leq1$; the code rejects a tree that violates this condition.
+
+To see why the pricing probability works, consider a separate two-outcome example, not the SPY calibration. A share costs \$100 now and will be worth either \$120 or \$80 after one period. A \$100-strike call therefore pays \$20 or \$0. Suppose a dollar in a risk-free account grows to \$1.05 over that period.
+
+Buying half a share costs \$50. Borrowing $40/1.05=\$38.0952$ today leaves exactly \$40 to repay at the end. The net initial cost is \$11.9048. The final values in the up and down outcomes, respectively, are
+\[
+0.5(120)-40=20,\qquad 0.5(80)-40=0.
+\]
+The stock-and-borrowing position reproduces the call's payoff in both outcomes. This is \emph{replication}. Under the model's costless trading and common borrowing/lending rate, the call must have the same price: otherwise, buying the cheaper payoff and selling the identical dearer payoff locks in a gain.
+
+Here $u=1.2$, $d=0.8$, and $e^{r\Delta t}=1.05$, so $q=(1.05-0.8)/(1.2-0.8)=0.625$. The discounted weighted payoff is $(0.625\times20+0.375\times0)/1.05=\$11.9048$, exactly the replication cost. No forecast of the actual up-move probability was needed. The name \emph{risk-neutral probability} describes these valuation weights; it does not assume investors are indifferent to risk. CRR applies the same reasoning at each step, with its particular choices of $u$ and $d$.
+
+Each modeled up move is a Bernoulli outcome: one for up, zero for down. With independent steps and constant $q$, their sum $X_n$ is binomial. The probability of $j$ up moves is
+\[
+\Q(X_n=j)=\binom nj q^j(1-q)^{n-j},\qquad j=0,\ldots,n.
+\]
+The factor $\binom nj$ counts paths ending at the same price, $S_0u^jd^{n-j}$ \cite{pcbinomial}. The symbol $\Q$ denotes the pricing probability distribution. Applying the payoff function to those prices and taking its probability-weighted average gives
+\begin{equation}
+C_0=e^{-rT}\sum_{j=0}^{n}\max(S_0u^jd^{n-j}-K,0)
+\binom nj q^j(1-q)^{n-j}.
+\label{eq:payoff}
+\end{equation}
+This applies the expectation rule for a function of a random variable: average the transformed values using the original probabilities \cite{pclotus}. The factor $e^{-rT}$ converts this future expected payoff into its present dollar value.
+
+The implementation evaluates the same value by backward induction. If $V_{i,j}$ is the option value after $i$ steps and $j$ up moves, then
+\[
+V_{i,j}=e^{-r\Delta t}\big[qV_{i+1,j+1}+(1-q)V_{i+1,j}\big].
+\]
+The bracket is a conditional expectation given the current node. Repeated conditional averaging produces the terminal expected payoff by the law of iterated expectations \cite{pcconditional}. Terminal values are $V_{n,j}=(S_0u^jd^{n-j}-K)^+$. No random paths are simulated.
+
+\subsection{Comparing model and market prices}
+\label{sec:metrics}
+Let $C_{w,i}$ be the price for window $w$ and contract $i$, and define signed error $e_{w,i}=C_{w,i}-M_i$. A positive error means the model is above the midpoint. Across the seven calls, calculate
+\[
+\overline e_w=\frac17\sum_i e_{w,i},\qquad
+\MAE_w=\frac17\sum_i|e_{w,i}|,\qquad
+\RMSE_w=\sqrt{\frac17\sum_i e_{w,i}^2}.
+\]
+MAE is the mean absolute error, the average dollar distance from a midpoint; positive and negative errors cannot cancel. RMSE is the root mean squared error and gives more weight to larger discrepancies. We also count prices inside $[b_i,a_i]$. This quoted range is a market spread, not a statistical confidence interval.
+
+\section{Analysis}
+\label{sec:results}
+Each contract is priced four times. Only the volatility input changes; the underlying, strike, rate, maturity, and numerical settings stay fixed. This makes the price differences directly attributable to the input choice within the model.
+
+\subsection{Volatility estimates}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}rlrrr@{}}
+\toprule
+Returns & First return date & Daily mean & Daily SD & Annual SD \\
+\midrule
+\tableinput{generated/volatility_rows.tex}
+\bottomrule
+\end{tabular}
+\caption{All windows end November 12, 2026. Daily statistics are decimals and annual standard deviations are percentages.}
+\label{tab:volatility}
+\end{table}
+The estimates range from 13.73\% to 22.05\% annualized, a difference of 8.32 percentage points. The 21-return estimate is \VolatilityRatio\ times the 252-return estimate, approximately 60.62\% higher. Because variance is the square of standard deviation, this represents a substantially larger difference in estimated return variance than the percentage-point gap alone suggests.
+
+The largest change occurs between the 21- and 63-return estimates. Moving from 63 to 126 returns changes annualized volatility by only about 0.43 percentage points, compared with about 7.33 points from 21 to 63. Recent variability therefore has a stronger influence on the shortest estimate than on the other three estimates. This statement describes the observations; longer windows are not guaranteed to yield smaller estimates in another sample.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/spy_volatility_analysis.png}
+\caption{Left: annualized volatility across the four windows. Right: the latest 21 daily returns, highlighting November 5, the largest contributor to their within-window sum of squared deviations. The highlighted observation is retained in all applicable estimates.}
+\label{fig:volatilityanalysis}
+\end{figure}
+
+\subsection{Why the short window stands out}
+To examine the difference without overlapping groups, split the last 252 returns into the latest 21 ($R$) and the preceding 231 ($E$). Their annualized sample standard deviations are \RecentAnnualVol\% and \EarlierAnnualVol\%, respectively; the daily sample variance ratio is \ObservedVarianceRatio. The longer-window estimate combines periods with different observed variability.
+
+Let $s_R$ and $s_E$ denote the two groups' daily sample standard deviations, and $\overline R_R$ and $\overline R_E$ their sample means. The full 252-return daily standard deviation is $s_{252}$. The exact sample identity
+\begin{equation}
+251s_{252}^2=20s_R^2+230s_E^2+
+\frac{21\times231}{252}(\overline R_R-\overline R_E)^2
+\label{eq:pooleddecomposition}
+\end{equation}
+separates variability within the two groups from the difference between their means. The recent group contains only $21/252=8.33\%$ of the returns but contributes \RecentWithinShare\% of the total 252-return sum of squared deviations through its within-group term. The between-group mean term contributes only \BetweenMeansShare\%. Thus the contrast is mainly associated with fluctuations within periods, rather than merely a change in their average daily return. This is an exact description of the observed sample.
+
+Within the recent group, the November 5 log return is \LargestRecentReturnPercent\%. Its squared deviation from the recent sample mean accounts for \LargestRecentContribution\% of that group's within-window squared deviations. A single observation therefore strongly influences the 21-return estimate. We retain that observation: its influence shows how sensitive a short-window variance estimate can be to one large movement.
+
+\subsection{Effect on call prices}
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+Strike & Bid & Ask & Midpoint & $C_{21}$ & $C_{63}$ & $C_{126}$ & $C_{252}$ \\
+\midrule
+\tableinput{generated/comparison_rows.tex}
+\bottomrule
+\end{tabular}
+\caption{Observed quotes and all 28 model valuations, in USD per share. Model columns identify the return window used to estimate volatility.}
+\label{tab:allprices}
+\end{table}
+At every strike, the model price ordering follows the volatility ordering: $C_{21}>C_{63}>C_{126}>C_{252}$. For the \$753-strike call, the 21-return input produces \$15.3384, compared with \$9.9493 for the 252-return input. Changing only the volatility estimate therefore changes this theoretical value by about \$5.3892 per share. The observed midpoint for that contract is \$9.915.
+
+The mechanism is the convex payoff. The model permits greater upside payoffs when the price distribution is more dispersed, while the terminal payoff cannot fall below zero. Under the pricing measure, expected stock growth remains tied to the same risk-free rate; changing historical volatility does not enter the model as a higher forecast mean return. Both the terminal price distribution and the probability $q$ must be recomputed as volatility changes.
+
+A finite-difference sensitivity makes the dollar scale explicit. Let $\overline C_w$ be the mean model price across the seven strikes and measure volatility in percentage points. For two successive input choices labeled $a$ and $b$, calculate
+\[
+G_{a,b}=\frac{\overline C_a-\overline C_b}{100(\widehat\sigma_a-\widehat\sigma_b)}.
+\]
+This is a secant sensitivity across the stated inputs, not an exact derivative or an estimate of future market price movements.
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Window change & Vol. drop (pp) & Mean price drop & USD per pp & MAE reduction \\
+\midrule
+\tableinput{generated/sensitivity_rows.tex}
+\bottomrule
+\end{tabular}
+\caption{Effects of replacing one volatility input with the next longer-window input. Price changes are USD per share; pp denotes a volatility percentage point.}
+\label{tab:sensitivity}
+\end{table}
+The mean price response is about \$0.644--\$0.646 per volatility percentage point across these intervals. Most of the price separation between the shortest input and the others reflects the much larger volatility gap, rather than an unusually different response to a percentage-point change. The similarity of the secants is local to these near-the-money calls and this maturity; it is not a universal sensitivity constant.
+
+\subsection{Fit to the market}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Returns & Annual SD & MAE & Mean error & RMSE & Coverage \\
+\midrule
+\tableinput{generated/summary_rows.tex}
+\bottomrule
+\end{tabular}
+\caption{Fit to the same seven market midpoints. Error measures are USD per share.}
+\label{tab:summary}
+\end{table}
+The 252-return estimate has the lowest MAE and RMSE. Its MAE of \$0.1678 is \OverallMAEImprovement\% lower than the 21-return MAE of \$5.4155. The ranking is consistent across absolute and squared loss here, so the choice of MAE rather than RMSE does not change the winning window in this sample.
+
+The 21-, 63-, and 126-return prices exceed the midpoint at every strike. For those three windows, MAE equals mean signed error because all errors have the same sign. Their discrepancies largely represent a common upward pricing offset. The 252-return input reduces that offset enough for errors to cross zero. Consequently, the reduction in MAE is not identical to the average reduction in model prices: once a model crosses a midpoint, further reductions can increase its absolute error for that contract.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/spy_option_market_comparison.png}
+\caption{Model values and market midpoints, alongside the four MAEs. A close aggregate fit can still conceal discrepancies that are large relative to individual quote spreads.}
+\label{fig:comparison}
+\end{figure}
+
+\subsection{Why the mean error is misleading}
+To see what MAE and RMSE conceal, separate the mean squared error into the square of the mean error and the mean squared deviation around that mean:
+\[
+\operatorname{MSE}_w=\overline e_w^{\,2}+\frac17\sum_i(e_{w,i}-\overline e_w)^2.
+\]
+The second term uses a denominator of seven because this is an exact decomposition of the seven observed pricing errors, not an unbiased population variance estimator. It has different purposes from the $w-1$ historical return variance estimator.
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Returns & Squared mean error & Centered error variance & Mean-offset share of MSE \\
+\midrule
+\tableinput{generated/error_decomposition_rows.tex}
+\bottomrule
+\end{tabular}
+\caption{Error decomposition. The middle two columns have units of squared USD per share; the final column is a descriptive fraction.}
+\label{tab:errordecomposition}
+\end{table}
+For the 21-return input, 99.83\% of squared error is associated with the squared mean offset. For the 252-return input, the corresponding fraction is only 4.40\%. Its mean error of \$0.0405 is therefore small mainly because positive and negative discrepancies balance, rather than because every contract is priced nearly exactly. Calling this mean error the statistical ``bias'' of the volatility estimator would confuse a descriptive pricing offset with a population estimator property.
+
+\subsection{The pattern across strikes}
+Under the 252-return input, the lower three strikes are underpriced and the higher four are overpriced relative to their midpoints. Signed error rises from $-\$0.2249$ at strike \$750 to $+\$0.3280$ at \$756. This is a structured cross-strike pattern, rather than an offset that could be removed from every contract by subtracting the same amount.
+
+Across the six-dollar strike interval, the observed midpoint declines by an average of \$\MarketStrikeSlope\ for each dollar increase in strike. The 252-return model price declines by only \$\ModelStrikeSlope. Its curve is therefore flatter over this range, causing errors to become increasingly positive as strike rises. An adjustment that improves the higher strikes can worsen agreement at the lower strikes, so matching an average level alone cannot ensure agreement with the market curve.
+
+This interpretation connects back to the expected-payoff framework. For a fixed modeled terminal distribution and positive strike increment $\delta K$,
+\[
+\frac{C(K)-C(K+\delta K)}{\delta K}
+=e^{-rT}\E_{\Q}\left[\frac{(S_T-K)^+-(S_T-K-\delta K)^+}{\delta K}\right].
+\]
+The quantity inside the expectation is zero below $K$, one above $K+\delta K$, and rises between those strikes. Call-price differences therefore contain information about the model's upper-tail payoffs. The observed slope mismatch shows a limitation of the fitted price curve, but it does not uniquely identify a true terminal distribution: quote timing, spreads, volatility specification, and other assumptions remain relevant. We have not solved for implied volatilities at individual strikes or isolated a cause of the mismatch.
+
+\subsection{Errors relative to bid--ask spreads}
+Define the nonnegative distance from the quoted range by
+\[
+D_i=\max\{b_i-C_{252,i},\ C_{252,i}-a_i,\ 0\}.
+\]
+This measures distance to the nearest quote boundary, rather than distance to the midpoint. Dividing by $a_i-b_i$ expresses the gap in units of the contract's full quoted spread.
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Strike & $C_{252}$ & Midpoint & Signed error & Outside gap & Gap / spread \\
+\midrule
+\tableinput{generated/spread_error_rows.tex}
+\bottomrule
+\end{tabular}
+\caption{Best-window errors and distances outside the quote intervals. Dollar columns are per share; the last column is dimensionless.}
+\label{tab:besterrors}
+\end{table}
+The \$753 call is closest to the quoted range, but remains about \$0.0193 above its ask. At \$756, the model exceeds the ask by about \$0.3130, or 10.43 full quoted spreads. At \$750, it falls below the bid by about \$0.1749. Thus zero bid--ask coverage is not solely a consequence of reporting midpoints to more decimal places: several differences are appreciable relative to the observed spreads. The spread units make discrepancies comparable across the differently sized quote intervals.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/spy_residual_analysis.png}
+\caption{Left: 252-return signed errors with each quote's half-spread shown around zero. A model lies within a quote range only when its error falls inside that band. Right: distance beyond the nearest boundary, measured in full-spread units.}
+\label{fig:residualanalysis}
+\end{figure}
+
+\subsection{Does one strike drive the ranking?}
+The aggregate winner is not the closest input at every strike: the 126-return model has the smallest absolute error at \$750, while the 252-return model wins at the other six strikes. This explains why a single ranking should not replace contract-by-contract inspection.
+
+To check whether one contract alone determines the aggregate ranking, omit each strike in turn and recompute the four MAEs on the remaining six calls. The 252-return window remains the lowest-MAE choice in all seven omissions. Its six-contract MAE ranges from \$\OmissionMAEMin\ to \$\OmissionMAEMax. The ranking therefore is not reversed by removing any one observed strike.
+
+This is a descriptive sensitivity check, not cross-validation or seven independent replications. No model is fitted on a training subset and evaluated on new data, and all omissions retain the same market date and shared inputs. Robustness to individual strikes strengthens the within-snapshot comparison while leaving the need for independent dates unchanged.
+
+\subsection{Numerical checks}
+The maximum price change from 1,000 to 2,000 steps is \$\RefinementChange, or \RefinementMAEFraction\% of the best-window MAE. Moving the assumed endpoint 15 minutes earlier changes any price by at most \$\EndpointEffect, or \EndpointMAEFraction\% of that MAE. Even the smallest observed gap outside a spread, \$\MinimumSpreadGap, exceeds either diagnostic change considered separately. These comparisons establish their observed scale; successive tree differences are not certified error bounds, and the checks do not exhaust rate, timestamp, or dividend uncertainty.
+
+\section{Discussion and caveats}
+\label{sec:discussion}
+
+\subsection{What the best-fitting window tells us}
+The strongest finding is that the volatility estimate materially changes the calculated prices even when every other input is fixed. Replacing 21 returns with 252 reduces MAE from \$5.4155 to \$0.1678, a \OverallMAEImprovement\% improvement. The 252-return choice also has the lowest RMSE and remains best when any one strike is omitted. These checks support a specific conclusion: \textbf{among the four tested windows, 252 returns best reproduce the average price level of these seven calls at this snapshot.}
+
+That conclusion concerns agreement with current quotes. We do not observe the remaining option life's realized volatility in this analysis or evaluate forecasts on later dates. A window can match today's option prices without being the best predictor of future return variability. Likewise, choosing the winner after comparing all four windows on the same quotes gives a descriptive ranking, not a performance estimate on new observations. The 96.90\% improvement is relative to the poorest-fitting candidate here; it does not measure an improvement over every possible volatility estimate or pricing approach.
+
+\subsection{Responsiveness versus averaging in volatility estimation}
+The 21-return estimate emphasizes recent observations, including the November 5 return of $-4.51\%$, which contributes \LargestRecentContribution\% of that window's squared deviations. The 252-return estimate averages that movement with a much longer history. The recent 21 returns have an annualized standard deviation of \RecentAnnualVol\%, compared with \EarlierAnnualVol\% for the preceding 231. This explains why using a longer window lowers the volatility input in this dataset.
+
+The choice involves a statistical tradeoff. Under independent returns with a common distribution and finite fourth moment, more observations reduce the sampling variability of sample variance. If return variability changes over time, however, older observations may describe conditions that are less relevant to the remaining option life. A short window can respond sooner to such changes while also reacting strongly to an isolated movement. These data alone cannot establish whether the large recent return reflects a persistent change in variability or a temporary event. Removing it merely because it worsens quote agreement would change the estimation rule after seeing the result; its influence is a reason to report sensitivity, not evidence that it is erroneous.
+
+There is also a distinction between the probability distribution of actual returns and the pricing distribution $\Q$. Historical sample variance describes past observed movements. The tree uses that estimate to construct pricing probabilities that satisfy the no-arbitrage condition; those probabilities are not estimated frequencies of future up moves \cite{trees}. Under the model, one volatility input connects these two roles. Better quote agreement does not establish that this connection fully captures the market's pricing of uncertainty.
+
+\subsection{The remaining error has a pattern}
+The best window improves the overall price level but leaves the modeled curve too flat across strikes. Its prices are below the midpoints at strikes \$750--\$752 and above them at \$753--\$756. The mean signed error of only \$0.0405 masks these opposing discrepancies. MAE and the contract-level residuals therefore give a more useful assessment of fit than the mean error alone.
+
+This pattern matters because the model uses the same volatility for every strike. Reducing volatility to improve an overpriced higher-strike call also changes the lower-strike values, which are already below their midpoints. A common input can consequently improve an average without matching the full quote curve. The mismatch motivates examining whether the market quotes require different volatility inputs across strikes. We have not calculated those implied volatilities, so the residuals do not establish their shape or identify a unique explanation. Quote alignment and other fixed inputs could also contribute.
+
+None of the 28 model values lies inside its corresponding bid--ask interval. Even with the best window, the \$756 call exceeds the ask by \$0.3130, or 10.43 full quoted spreads. Thus ``best'' remains a relative judgment among the four candidates. At the same time, a discrepancy from a theoretical value does not establish a trading profit: the model is an approximation, the displayed quotes may not be simultaneously executable, and this analysis does not evaluate trading costs or a complete trading strategy.
+
+\subsection{Limits of the data and assumptions}
+The seven calls share an underlying, expiration, snapshot, and historical return series. They are related observations, not seven independent market experiments. The four return windows also overlap, so their estimates are related. Omitting one strike checks whether a single contract drives the ranking, but cannot show whether it survives a different date, maturity, or market condition. The narrow strike range further limits what we can say about calls far above or below the underlying price.
+
+The data and fixed inputs introduce additional uncertainty. Page-level delayed quotes do not establish exact synchronization between each option and the underlying. Midpoints provide a consistent comparison rule but need not be available transaction prices. Adjusted daily closing prices measure variability over historical daily intervals, whereas these options have roughly 17 calendar days remaining. The square-root-of-252 conversion assumes a common daily variance and negligible covariance when used to describe accumulated return variance; it does not demonstrate that the resulting estimate is appropriate for this particular future horizon.
+
+The pricing assumptions also matter: constant volatility and rate, the approximate Treasury-rate input, no interim dividend, and the stated expiration endpoint. The justification for using a European value for these American calls depends on the no-dividend and nonnegative-rate assumptions described in Section~\ref{sec:data}. Numerical refinement and the 15-minute endpoint check produce changes much smaller than the observed pricing gaps. They help separate those particular computational and timing effects from the larger discrepancies, but neither validate the economic assumptions nor bound all input uncertainty.
+
+\subsection{What would strengthen the conclusion}
+A next study should use synchronized snapshots across multiple dates and expirations, preserve a history cutoff before each snapshot, and specify the candidate windows and evaluation measures before comparing performance. Window selection could use an earlier period, followed by evaluation on later dates that played no role in that selection. Reporting MAE, signed errors by strike, and bid--ask coverage together would show whether an improvement reflects a better average level or better agreement throughout the curve.
+
+Two different questions should then be evaluated separately. Comparing estimates with subsequently realized return variability would assess volatility forecasting; comparing calculated option values with quotes would assess pricing fit. Solving for a volatility input that matches each quote could help describe the observed curve, but matching the quotes used to obtain those inputs would not independently validate the model. For the present project, the supported conclusion is substantial sensitivity to the historical window and a clear within-snapshot advantage for 252 returns, alongside economically visible residual errors and limited evidence about generalization.
+
+\section{Reproducing the results}
+\label{sec:reproduction}
+From the project root, with the original local Yahoo history and Cboe export available:
+\begin{verbatim}
+python -m pip install -r requirements-report.txt
+python scripts/run_analysis.py
+python scripts/build_report_assets.py
+python -m pytest -q
+\end{verbatim}
+The runner executes the four notebooks in dependency order and saves executed copies in \path{build/notebooks/}. Processed prices, returns, quotes, and valuations are in \path{data/processed/}. Report tables and figures are regenerated from those outputs. The detailed sample decompositions and omission checks are recorded in \path{report/generated/analysis_details.json}.
+
+The original market-data files stay local and are ignored by Git. See \path{data/README.md} for sources and preparation. The source ZIP includes the tables and figures needed to compile without the raw data. In \path{report/}, run \texttt{tectonic final\_report.tex}, or run \texttt{pdflatex final\_report.tex} twice. Changing the snapshot also requires updating the rate, history cutoff, dividend assumptions, and written conclusions.
+
+\subsection{How the pricing code was checked}
+The 60 numerical and input-validation cases cover return calculations, sample variance conventions, minimum history, invalid inputs, a one-step expected-payoff calculation, call bounds, and volatility sensitivity. A separate formula checks the refined tree: the Black--Scholes model prices a European call under continuous price movements, constant rate and volatility, no dividends, and frictionless trading \cite{blackscholes}.
+\[
+C_{\mathrm{BS}}=S_0\Phi(d_1)-Ke^{-rT}\Phi(d_2),\qquad
+ d_1=\frac{\log(S_0/K)+(r+\sigma^2/2)T}{\sigma\sqrt T},\quad
+ d_2=d_1-\sigma\sqrt T.
+\]
+The inputs have the same meanings as the CRR inputs. $C_{\mathrm{BS}}$ is the benchmark price, $d_1,d_2$ are dimensionless quantities computed from those inputs, and $\Phi(z)$ is the probability that a standard normal variable, with mean zero and variance one, is at most $z$. The model assumes a normally distributed log price ratio with mean $(r-\sigma^2/2)T$ and variance $\sigma^2T$ under its pricing distribution. It is used only for implementation checks here, not for the SPY comparison. At $S_0=100$, $r=0.03$, $\sigma=0.20$, $T=1$, and strikes 80, 100, and 120, the 2,000-step CRR values agree with this benchmark within \$0.003 per share.
+
+\begin{thebibliography}{99}
+\small
+\bibitem{spyfund} State Street. \emph{SPDR S\&P 500 ETF Trust (SPY)}. \url{https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy}.
+\bibitem{yahoo} Yahoo Finance. \emph{SPY historical data}. Local cached response through November 12, 2026. \url{https://finance.yahoo.com/quote/SPY/history/}.
+\bibitem{cboequotes} Cboe. \emph{SPY delayed quotes}. Local export: November 13, 2026, 14:45 EST. \url{https://www.cboe.com/delayed_quotes/spy/quote_table/}.
+\bibitem{fred} Federal Reserve Board, via FRED. \emph{One-month Treasury constant-maturity yield, DGS1MO}. Saved observation: November 10, 2026. \url{https://fred.stlouisfed.org/series/DGS1MO}.
+\bibitem{ssga} State Street. \emph{Global Holiday Schedule ETFs}, 2026 SPY distribution dates. \url{https://www.ssga.com/au/en_gb/institutional/resources/global-holiday-schedule}.
+\bibitem{pcsample} H. Pishro-Nik. \emph{Introduction to Probability, Statistics, and Random Processes}, Section 8.2.2, sample mean and variance. Kappa Research LLC, 2014. \url{https://www.probabilitycourse.com/chapter8/8_2_2_point_estimators_for_mean_and_var.php}.
+\bibitem{pcsums} Pishro-Nik, Section 6.1.2, variance of a sum. \url{https://www.probabilitycourse.com/chapter6/6_1_2_sums_random_variables.php}.
+\bibitem{pcbinomial} Pishro-Nik, Section 3.1.5, Bernoulli and binomial distributions. \url{https://www.probabilitycourse.com/chapter3/3_1_5_special_discrete_distr.php}.
+\bibitem{pclotus} Pishro-Nik, Section 3.2.3, expectation of a function of a random variable. \url{https://www.probabilitycourse.com/chapter3/3_2_3_functions_random_var.php}.
+\bibitem{pcconditional} Pishro-Nik, Section 5.1.5, conditional and iterated expectations. \url{https://www.probabilitycourse.com/chapter5/5_1_5_conditional_expectation.php}.
+\bibitem{trees} \emph{Pricing and Hedging Derivative Securities}, Chapter 4, binomial valuation. \url{https://book.derivative-securities.org/Chapter_Trees.html}.
+\bibitem{cboecomparison} Cboe. \emph{Product Suite Comparison}, SPY exercise style. \url{https://www.cboe.com/tradable-products/product-comparison}.
+\bibitem{blackscholes} Options Industry Council. \emph{Black-Scholes Formula}. \url{https://www.optionseducation.org/advancedconcepts/black-scholes-formula}.
+\end{thebibliography}
+\clearpage
+\section*{Notation}
+Dollar quantities are USD per share unless stated otherwise. Returns and model inputs are stored as decimals; multiply an annualized volatility by 100 to express it as a percentage.
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\linewidth}{@{}p{0.21\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Symbol & Meaning and units \\
+\midrule
+$P_t$ & Adjusted closing price on trading date $t$; used to calculate returns \\
+$R_t$ & Daily log return, $\log(P_t/P_{t-1})$; dimensionless \\
+$w$, $\overline R_w$ & Number of returns in the estimation window, and their sample mean \\
+$s_w^2$, $s_w$ & Daily sample variance (squared return units) and its square root, the daily sample standard deviation \\
+$\widehat\sigma_w$, $\sigma$ & Estimated annualized volatility for window $w$, and the annualized volatility input supplied to the pricing model \\
+$m$ & Number of daily returns added when explaining annualization \\
+$\Var$, $\Cov$ & Variance and covariance operators; covariance measures how two variables move together \\
+$S_0$, $S_T$ & Underlying share price at valuation, and its modeled price at expiration \\
+$K$, $\delta K$ & Strike price, and a positive difference between two strikes \\
+$(x)^+$ & Positive part, $\max(x,0)$; the call payoff is $(S_T-K)^+$ \\
+$r$ & Continuously compounded annual risk-free rate \\
+$T$ & Remaining time to the assumed expiration endpoint, in years \\
+$n$, $\Delta t$ & Number of computational tree steps, and years per step: $\Delta t=T/n$ \\
+$u$, $d$ & Multiplicative up and down share-price factors at one tree step \\
+$q$, $1-q$ & Pricing probabilities of an up and down move, respectively \\
+$\Q$, $\E$ & Pricing probability distribution and expectation; a subscript Q specifies that expectation uses the pricing probabilities \\
+$X_n$, $j$ & Random number of up moves in $n$ steps, and a possible value of that count, $j=0,\ldots,n$ \\
+$C_0$ & Calculated call value at the valuation date \\
+$V_{i,j}$ & Call value after $i$ tree steps and $j$ up moves \\
+$b_i$, $a_i$, $M_i$ & Bid, ask, and midpoint for contract $i$: $M_i=(b_i+a_i)/2$ \\
+$C_{w,i}$, $\overline C_w$ & Model price for window $w$ and contract $i$, and its mean across the seven contracts \\
+$e_{w,i}$, $\overline e_w$ & Signed model-minus-midpoint error and its mean across contracts \\
+$\MAE_w$, $\RMSE_w$ & Mean absolute error and root mean squared error; both in dollars per share \\
+$\operatorname{MSE}_w$ & Mean squared pricing error, $\frac17\sum_i e_{w,i}^2$; squared dollar-per-share units \\
+$G_{a,b}$ & Change in mean model price per volatility percentage point between windows $a$ and $b$; dollars per share per percentage point \\
+$D_i$ & Distance of the 252-return model price outside contract $i$'s bid--ask range; zero if it is inside \\
+$s_R$, $s_E$ & Daily sample standard deviations for the latest 21 returns and preceding 231 returns, respectively \\
+$\overline R_R$, $\overline R_E$ & Sample mean returns for those recent and earlier groups \\
+$C_{\mathrm{BS}}$ & Black--Scholes call value used to check the numerical implementation \\
+$d_1$, $d_2$, $\Phi(z)$ & Dimensionless Black--Scholes quantities and the standard normal cumulative probability $\Pr(Z\leq z)$, where $Z$ has mean zero and variance one \\
+\bottomrule
+\end{tabularx}
+\endgroup
+
+The index $i$ identifies a contract in price-error summaries and a tree step in $V_{i,j}$; its meaning follows the expression. The group label $R$ in $s_R$ means ``recent'' and is distinct from the daily return variable $R_t$.
+
+\end{document}
